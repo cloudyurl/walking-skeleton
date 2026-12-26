@@ -73,6 +73,12 @@ retry 24 logs web && retry 24 logs api && echo "logs ok"
 retry 24 spans && echo "trace reaches the SQL query"
 retry 24 metrics && echo "metrics ok"
 
+echo "== Argo CD accepts the project and syncs main"
+kubectl apply -f deploy/argocd/applications.yaml
+synced() { [ "$(kubectl get application "$1" -n argocd -o jsonpath='{.status.sync.status}')" = Synced ]; }
+retry 24 synced policies
+retry 24 synced platform
+
 kubectl get pods -A
 kubectl top node || true
 kubectl top pods -A --sort-by=memory || true
