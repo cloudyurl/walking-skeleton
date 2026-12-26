@@ -16,6 +16,15 @@ else
   git worktree add --orphan -b "$branch" "$out"
 fi
 
+# Releases can overlap, for example while an older one waits for approval.
+if [ -f "$out/SOURCE_COMMIT" ]; then
+  current="$(cat "$out/SOURCE_COMMIT")"
+  if [ "$current" != "$EXPECTED_COMMIT" ] && git merge-base --is-ancestor "$EXPECTED_COMMIT" "$current"; then
+    echo "$TARGET already runs the newer $current. Use the Rollback workflow to go back." >&2
+    exit 1
+  fi
+fi
+
 kubectl kustomize "deploy/envs/$TARGET" |
   sed -e "s|registry.invalid/api:unset|$api|" -e "s|registry.invalid/web:unset|$web|" \
       -e "s|host.invalid|${BASE_URL#https://}|" > "$out/manifests.yaml"
