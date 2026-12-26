@@ -62,7 +62,7 @@ UNIT
   systemctl daemon-reload
 fi
 systemctl enable --now k3s
-until kubectl get nodes | grep -q ' Ready'; do sleep 5; done
+until kubectl get nodes | grep ' Ready' >/dev/null; do sleep 5; done
 
 [ -x /opt/oci/bin/oci ] || { python3 -m venv /opt/oci && /opt/oci/bin/pip install -q oci-cli==3.99.1; }
 

@@ -128,7 +128,7 @@ spec:
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
           volumeMounts:
             - { name: config, mountPath: /etc/tempo, readOnly: true }
-            - { name: data, mountPath: /data }
+            - { name: data, mountPath: /var/tempo }
             - { name: tmp, mountPath: /tmp }
       volumes:
         - { name: config, configMap: { name: tempo } }

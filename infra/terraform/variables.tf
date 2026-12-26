@@ -40,3 +40,8 @@ variable "boot_volume_gb" {
   type    = number
   default = 50
 }
+
+variable "ssh_public_key" {
+  type        = string
+  description = "Used only through OCI Bastion; port 22 is closed to the internet."
+}
