@@ -15,12 +15,26 @@ jobs:
     timeout-minutes: 25
     env:
       REGISTRY: ghcr.io/${{ github.repository }}
-      # The manifests under test run the newest release already signed on main.
-      IMAGE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
       KUBECONFIG: /home/runner/.kube/skeleton
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Find the newest signed release on main
+        run: |
+          signed() {
+            cosign verify "$REGISTRY/$1" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main" >/dev/null 2>&1
+          }
+          for sha in $(git rev-list --first-parent -n 20 "$BASE_SHA"); do
+            if signed "api:sha-$sha" && signed "web:sha-$sha"; then
+              echo "Testing with release $sha"
+              echo "IMAGE_SHA=$sha" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "No signed release in the last 20 commits" >&2; exit 1
       - name: Start k3s
         run: |
           curl -fsSL --retry 5 -o /tmp/k3s 'https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/k3s-arm64'
