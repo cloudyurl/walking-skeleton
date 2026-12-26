@@ -1,7 +1,8 @@
 version: 2
+# Major versions are skipped: they need a planned upgrade. Security fixes still arrive.
 updates:
-  - { package-ecosystem: maven, directory: /apps/api, schedule: { interval: weekly }, groups: { api: { patterns: ['*'], update-types: [minor, patch] } } }
-  - { package-ecosystem: npm, directories: [/apps/web, /automation/api, /automation/ui], schedule: { interval: weekly }, groups: { npm: { patterns: ['*'], update-types: [minor, patch] } } }
-  - { package-ecosystem: docker, directories: [/apps/api, /apps/web], schedule: { interval: weekly } }
-  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly }, groups: { actions: { patterns: ['*'] } } }
-  - { package-ecosystem: terraform, directory: /infra/terraform, schedule: { interval: weekly } }
+  - { package-ecosystem: maven, directory: /apps/api, schedule: { interval: weekly }, ignore: [{ dependency-name: '*', update-types: ['version-update:semver-major'] }], groups: { api: { patterns: ['*'], update-types: [minor, patch] } } }
+  - { package-ecosystem: npm, directories: [/apps/web, /automation/api, /automation/ui], schedule: { interval: weekly }, ignore: [{ dependency-name: '*', update-types: ['version-update:semver-major'] }], groups: { npm: { patterns: ['*'], update-types: [minor, patch] } } }
+  - { package-ecosystem: docker, directories: [/apps/api, /apps/web], schedule: { interval: weekly }, ignore: [{ dependency-name: '*', update-types: ['version-update:semver-major'] }] }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly }, ignore: [{ dependency-name: '*', update-types: ['version-update:semver-major'] }], groups: { actions: { patterns: ['*'] } } }
+  - { package-ecosystem: terraform, directory: /infra/terraform, schedule: { interval: weekly }, ignore: [{ dependency-name: '*', update-types: ['version-update:semver-major'] }] }

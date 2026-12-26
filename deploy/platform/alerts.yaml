@@ -24,3 +24,8 @@ groups:
         for: 2m
         labels: { severity: warning }
         annotations: { summary: "Requests are waiting for a DB connection in {{ $labels.environment }}", runbook: docs/runbook.md#database }
+      - alert: DiskFillingUp
+        expr: max(loki_ingester_wal_disk_usage_percent) > 0.8
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: "The server disk is over 80% full. Loki refuses logs at 90%.", runbook: docs/runbook.md#disk-filling-up }

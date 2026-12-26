@@ -33,7 +33,7 @@ jobs:
             api: ['apps/api/**', '.github/workflows/ci.yml']
             web: ['apps/web/**', '.github/workflows/ci.yml']
             e2e: ['apps/**', 'automation/**', 'compose.yaml', '.github/**']
-            infra: ['infra/**', 'deploy/**', '.github/workflows/ci.yml']
+            infra: ['infra/**', 'deploy/**', 'scripts/**', '.github/workflows/ci.yml']
 
   api:
     needs: changes
@@ -116,6 +116,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with: { terraform_version: 1.17.3 }
+      - run: shellcheck scripts/*.sh infra/terraform/bootstrap.sh
       - run: terraform fmt -check -recursive infra
       - run: terraform -chdir=infra/terraform init -backend=false && terraform -chdir=infra/terraform validate
       - run: for e in staging prod; do kubectl kustomize "deploy/envs/$e" > /dev/null; done

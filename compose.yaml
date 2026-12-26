@@ -51,7 +51,7 @@ services:
     image: grafana/tempo:3.1.2
     command: -config.file=/etc/tempo/tempo.yaml
     user: "0"
-    volumes: ["./deploy/platform/tempo.yaml:/etc/tempo/tempo.yaml:ro", "tempo:/data"]
+    volumes: ["./deploy/platform/tempo.yaml:/etc/tempo/tempo.yaml:ro", "tempo:/var/tempo"]
     mem_limit: 320m
 
   prometheus:

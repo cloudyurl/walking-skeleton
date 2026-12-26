@@ -1,0 +1,41 @@
+name: Cluster
+on:
+  pull_request:
+    paths: ['deploy/**', 'scripts/**', '.github/workflows/cluster.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: { group: 'cluster-${{ github.ref }}', cancel-in-progress: true }
+
+jobs:
+  deploy-and-prove:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      REGISTRY: ghcr.io/${{ github.repository }}
+      # The manifests under test run the newest release already signed on main.
+      IMAGE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+      KUBECONFIG: /home/runner/.kube/skeleton
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Start k3s
+        run: |
+          curl -fsSL --retry 5 -o /tmp/k3s 'https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/k3s-arm64'
+          echo '01b36617b995c4f796072a711c52eb82631cb7340e0de07884b80ff6125118f0  /tmp/k3s' | sha256sum -c -
+          sudo install -m 0755 /tmp/k3s /usr/local/bin/k3s
+          mkdir -p "$(dirname "$KUBECONFIG")"
+          sudo sh -c "nohup k3s server --write-kubeconfig '$KUBECONFIG' --write-kubeconfig-mode 0644 > /tmp/k3s.log 2>&1 &"
+          for _ in $(seq 1 60); do kubectl get nodes 2>/dev/null | grep -q ' Ready' && exit 0; sleep 2; done
+          tail -50 /tmp/k3s.log; exit 1
+      - run: scripts/install-cluster.sh
+      - run: scripts/test-cluster.sh
+      - if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl get events -A --field-selector type=Warning | tail -40
+          for d in staging/api observability/alloy observability/loki observability/tempo kyverno/kyverno-admission-controller; do
+            echo "== $d"; kubectl logs -n "${d%/*}" "deploy/${d#*/}" --tail 25 || true
+          done

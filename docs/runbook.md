@@ -24,6 +24,10 @@ Pending connections mean slow queries or a pool that is too small (`DB_POOL_SIZE
 Backups run nightly to the `skeleton-backups` bucket. Restore one with
 `pg_restore --clean --if-exists -U skeleton -d skeleton`.
 
+## Disk filling up
+Loki stops accepting logs at 90% ("Ingester is shutting down"). Remove unused images with
+`k3s crictl rmi --prune`, or shorten the retention in `deploy/platform/loki.yaml`.
+
 ## Service objectives
 
 | Objective | Target | Measured by |
