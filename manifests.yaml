@@ -80,7 +80,7 @@ spec:
               fieldPath: metadata.namespace
         - name: OTLP_TRACES_ENDPOINT
           value: http://alloy.observability:4318/v1/traces
-        image: ghcr.io/cloudyurl/walking-skeleton/api@sha256:a5214455e214f087568e6d9ec8c03e98ad6679dbc299f6cfed809996da06fe36
+        image: ghcr.io/cloudyurl/walking-skeleton/api@sha256:a98422ab0aa27a9bc251005c952b622b741c0891a5eb3e19db1acc8bcb1d96f3
         lifecycle:
           preStop:
             sleep:
@@ -157,7 +157,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       containers:
-      - image: ghcr.io/cloudyurl/walking-skeleton/web@sha256:d543296b5729d46a515329341c5dde2ca2937e24fcf2d208aa9bc7c0861fa593
+      - image: ghcr.io/cloudyurl/walking-skeleton/web@sha256:f500b7fcf92456a7688865da39fd5128b3599f0829dde8d4b223c7980352b8d4
         lifecycle:
           preStop:
             sleep:
