@@ -11,6 +11,9 @@ bucket=skeleton-tfstate
 oci os bucket get --name "$bucket" >/dev/null 2>&1 ||
   oci os bucket create --name "$bucket" --compartment-id "$tenancy" --versioning Enabled --public-access-type NoPublicAccess >/dev/null
 export TF_VAR_tenancy_ocid="$tenancy" TF_VAR_region="$region" TF_VAR_oci_profile="$OCI_CLI_PROFILE"
+key="${SSH_KEY:-$HOME/.ssh/walking-skeleton}"
+[ -f "$key" ] || ssh-keygen -q -t ed25519 -N "" -C walking-skeleton -f "$key"
+TF_VAR_ssh_public_key="$(cat "$key.pub")"; export TF_VAR_ssh_public_key
 terraform init -input=false -reconfigure -backend-config="bucket=$bucket" -backend-config="namespace=$namespace" \
   -backend-config="region=$region" -backend-config="auth=SecurityToken" -backend-config="config_file_profile=$OCI_CLI_PROFILE" >/dev/null
 terraform "$@"

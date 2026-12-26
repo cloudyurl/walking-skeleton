@@ -1,4 +1,4 @@
-# No ingress on purpose: reach it with scripts/grafana.sh.
+# No ingress on purpose: reach it with scripts/access.sh grafana.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata: { name: grafana }

@@ -5,9 +5,6 @@ on:
 permissions:
   contents: read
 
-# Never cancel a release half way; the next one waits.
-concurrency: { group: release, cancel-in-progress: false }
-
 jobs:
   verify:
     permissions: { contents: read, pull-requests: read }

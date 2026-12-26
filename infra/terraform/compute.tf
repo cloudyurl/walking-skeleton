@@ -42,6 +42,7 @@ resource "oci_core_instance" "node" {
   is_pv_encryption_in_transit_enabled = true
 
   metadata = {
+    ssh_authorized_keys = var.ssh_public_key
     user_data = base64gzip(templatefile("${path.module}/cloud-init.yaml", {
       bootstrap = base64encode(templatefile("${path.module}/bootstrap.sh", {
         compartment_id = oci_identity_compartment.app.id
