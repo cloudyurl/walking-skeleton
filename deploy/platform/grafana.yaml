@@ -1,0 +1,49 @@
+# No ingress on purpose: reach it with scripts/grafana.sh.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: grafana }
+spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 1Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: grafana }
+spec:
+  selector: { app: grafana }
+  ports: [{ name: p3000, port: 3000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: grafana }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: grafana } }
+  template:
+    metadata: { labels: { app: grafana } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 472, runAsGroup: 472, fsGroup: 472, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.4.1
+          args: []
+          ports: [{ containerPort: 3000 }]
+          readinessProbe: { httpGet: { path: /api/health, port: 3000 }, periodSeconds: 15 }
+          resources: { requests: { cpu: 20m, memory: 192Mi }, limits: { memory: 448Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          env:
+            - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
+            - { name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true" }
+            - { name: GF_SECURITY_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: grafana-admin, key: password } } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/grafana/provisioning, readOnly: true }
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+            - { name: dashboards, mountPath: /etc/grafana/dashboards, readOnly: true }
+      volumes:
+        - { name: config, projected: { sources: [{ configMap: { name: grafana, items: [{ key: datasources.yaml, path: datasources/ds.yaml }, { key: dashboard-provider.yaml, path: dashboards/p.yaml }] } }] } }
+        - { name: data, persistentVolumeClaim: { claimName: grafana } }
+        - { name: tmp, emptyDir: {} }
+        - { name: dashboards, configMap: { name: dashboards } }

@@ -1,0 +1,25 @@
+name: Uptime
+on:
+  schedule: [{ cron: '*/15 * * * *' }]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: vars.PROD_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { issues: write }
+    steps:
+      - name: Check prod from outside and keep one incident issue
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', URL: '${{ vars.PROD_URL }}' }
+        run: |
+          open=$(gh issue list --state open --search 'in:title "Prod is down"' --json number --jq '.[0].number // empty')
+          if curl -fsS --retry 3 --retry-all-errors --retry-delay 10 -m 10 "$URL/api/greetings" > /dev/null; then
+            if [ -n "$open" ]; then gh issue close "$open" --comment "Prod is answering again."; fi
+          else
+            if [ -z "$open" ]; then gh issue create --title "Prod is down" --body "External check of $URL failed. See docs/runbook.md."; fi
+            exit 1
+          fi

@@ -1,0 +1,85 @@
+# Full local stack. App: http://localhost:8088  Grafana: http://localhost:3000
+name: skeleton
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: skeleton
+      POSTGRES_USER: skeleton
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-only}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "skeleton"], interval: 3s, retries: 20 }
+    mem_limit: 192m
+
+  api:
+    build:
+      context: apps/api
+      args: { GIT_SHA: "${GIT_SHA:-local}" }
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: ${DB_PASSWORD:-local-only}
+      OTLP_TRACES_ENDPOINT: http://alloy:4318/v1/traces
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 3s
+      start_period: 60s
+      retries: 20
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    mem_limit: 448m
+
+  web:
+    build: apps/web
+    ports: ["127.0.0.1:8088:8080"]
+    depends_on: { api: { condition: service_healthy } }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    mem_limit: 48m
+
+  loki:
+    image: grafana/loki:3.7.11
+    command: -config.file=/etc/loki/loki.yaml
+    user: "0"
+    volumes: ["./deploy/platform/loki.yaml:/etc/loki/loki.yaml:ro", "loki:/data"]
+    mem_limit: 256m
+
+  tempo:
+    image: grafana/tempo:3.1.2
+    command: -config.file=/etc/tempo/tempo.yaml
+    user: "0"
+    volumes: ["./deploy/platform/tempo.yaml:/etc/tempo/tempo.yaml:ro", "tempo:/data"]
+    mem_limit: 320m
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./deploy/local/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/platform/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+    mem_limit: 256m
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    command: run --storage.path=/tmp/alloy --disable-reporting /etc/alloy/config.alloy
+    volumes:
+      - ./deploy/local/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 256m
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports: ["127.0.0.1:3000:3000"]
+    environment: # Local only: the port is bound to this machine.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./deploy/platform/datasources.yaml:/etc/grafana/provisioning/datasources/ds.yaml:ro
+      - ./deploy/platform/dashboard-provider.yaml:/etc/grafana/provisioning/dashboards/p.yaml:ro
+      - ./deploy/platform/dashboards:/etc/grafana/dashboards:ro
+    mem_limit: 320m
+
+volumes: { db: {}, loki: {}, tempo: {} }

@@ -1,0 +1,46 @@
+name: Deploy
+on:
+  workflow_call:
+    inputs:
+      environment: { type: string, required: true }
+      url: { type: string, required: true }
+      full-tests: { type: boolean, required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # For prod this is where the run pauses for approval.
+    environment: { name: '${{ inputs.environment }}', url: '${{ inputs.url }}' }
+    concurrency: { group: 'deploy-${{ inputs.environment }}', cancel-in-progress: false }
+    permissions: { contents: write, packages: read, actions: read, pull-requests: read }
+    env:
+      TARGET: ${{ inputs.environment }}
+      BASE_URL: ${{ inputs.url }}
+      EXPECTED_COMMIT: ${{ github.sha }}
+      REGISTRY: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ github.token }}' }
+      - name: Publish manifests for Argo CD to pull
+        env: { RUN_URL: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}', ACTOR: '${{ github.actor }}', GH_TOKEN: '${{ github.token }}' }
+        run: scripts/publish-manifests.sh
+      - name: Wait until the new commit is answering
+        run: scripts/wait-for-version.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '24' }
+      - name: API automation
+        working-directory: automation/api
+        env: { SCRIPT: "${{ inputs.full-tests && 'test' || 'test:smoke' }}" }
+        run: npm ci && npm run "$SCRIPT"
+      - name: UI automation
+        working-directory: automation/ui
+        env: { SCRIPT: "${{ inputs.full-tests && 'test' || 'test:smoke' }}" }
+        run: npm ci && npx playwright install --with-deps chromium && npm run "$SCRIPT"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'deploy-${{ inputs.environment }}-reports', path: 'automation/*/playwright-report' }

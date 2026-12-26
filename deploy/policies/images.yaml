@@ -1,0 +1,39 @@
+# Our images run only if the Release workflow on main signed them.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata: { name: signed-by-release-workflow }
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], resources: [pods], operations: [CREATE, UPDATE] }
+  matchImageReferences: [{ glob: "ghcr.io/cloudyurl/walking-skeleton/*" }]
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/cloudyurl/walking-skeleton/.github/workflows/release.yml@refs/heads/main
+        ctlog: { url: https://rekor.sigstore.dev }
+  validations:
+    - expression: images.containers.map(image, verifyImageSignatures(image, [attestors.release])).all(count, count > 0)
+      message: This image was not signed by the Release workflow on main.
+---
+# Closes the gap above: app namespaces cannot run images from anywhere else.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata: { name: allowed-images }
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector: { matchExpressions: [{ key: kubernetes.io/metadata.name, operator: In, values: [staging, prod] }] }
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], resources: [pods], operations: [CREATE, UPDATE] }
+  validations:
+    - expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([])).all(c,
+        c.image.matches('^(ghcr\\.io/cloudyurl/walking-skeleton/(api|web)|postgres:17-alpine)@sha256:[0-9a-f]{64}$'))
+      message: Only walking-skeleton images and the pinned Postgres image are allowed, by digest.

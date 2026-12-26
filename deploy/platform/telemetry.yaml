@@ -1,0 +1,178 @@
+# Alloy may read pod logs in the cluster, and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: alloy }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: alloy-logs }
+rules: [{ apiGroups: [""], resources: [pods, pods/log], verbs: [get, list, watch] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: alloy-logs }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: alloy-logs }
+subjects: [{ kind: ServiceAccount, name: alloy, namespace: observability }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: alloy }
+spec:
+  selector: { app: alloy }
+  ports: [{ name: p4318, port: 4318 }, { name: p12345, port: 12345 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: alloy }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: alloy } }
+  template:
+    metadata: { labels: { app: alloy } }
+    spec:
+      serviceAccountName: alloy
+      securityContext: { runAsNonRoot: true, runAsUser: 473, runAsGroup: 473, fsGroup: 473, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.23.0
+          args: ["run", "--storage.path=/tmp/state", "--server.http.listen-addr=0.0.0.0:12345", "--disable-reporting", "/etc/alloy/cluster.alloy"]
+          ports: [{ containerPort: 4318 }, { containerPort: 12345 }]
+          readinessProbe: { httpGet: { path: /-/ready, port: 12345 }, periodSeconds: 15 }
+          resources: { requests: { cpu: 20m, memory: 128Mi }, limits: { memory: 320Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/alloy, readOnly: true }
+            - { name: data, mountPath: /tmp/state }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: alloy } }
+        - { name: data, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: loki }
+spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 5Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: loki }
+spec:
+  selector: { app: loki }
+  ports: [{ name: p3100, port: 3100 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: loki }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: loki } }
+  template:
+    metadata: { labels: { app: loki } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: loki
+          image: grafana/loki:3.7.11
+          args: ["-config.file=/etc/loki/loki.yaml"]
+          ports: [{ containerPort: 3100 }]
+          readinessProbe: { httpGet: { path: /ready, port: 3100 }, periodSeconds: 15 }
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 320Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/loki, readOnly: true }
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: loki } }
+        - { name: data, persistentVolumeClaim: { claimName: loki } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: tempo }
+spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 5Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: tempo }
+spec:
+  selector: { app: tempo }
+  ports: [{ name: p3200, port: 3200 }, { name: p4317, port: 4317 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: tempo }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: tempo } }
+  template:
+    metadata: { labels: { app: tempo } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: tempo
+          image: grafana/tempo:3.1.2
+          args: ["-config.file=/etc/tempo/tempo.yaml"]
+          ports: [{ containerPort: 3200 }, { containerPort: 4317 }]
+          readinessProbe: { httpGet: { path: /ready, port: 3200 }, periodSeconds: 15 }
+          resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 384Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/tempo, readOnly: true }
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: tempo } }
+        - { name: data, persistentVolumeClaim: { claimName: tempo } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: prometheus }
+spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 5Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: prometheus }
+spec:
+  selector: { app: prometheus }
+  ports: [{ name: p9090, port: 9090 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: prometheus }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: prometheus } }
+  template:
+    metadata: { labels: { app: prometheus } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.17.0
+          args: ["--config.file=/etc/prometheus/prometheus.yaml", "--storage.tsdb.path=/data", "--storage.tsdb.retention.time=15d", "--storage.tsdb.retention.size=4GB"]
+          ports: [{ containerPort: 9090 }]
+          readinessProbe: { httpGet: { path: /-/ready, port: 9090 }, periodSeconds: 15 }
+          resources: { requests: { cpu: 20m, memory: 160Mi }, limits: { memory: 384Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/prometheus, readOnly: true }
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: prometheus } }
+        - { name: data, persistentVolumeClaim: { claimName: prometheus } }
+        - { name: tmp, emptyDir: {} }

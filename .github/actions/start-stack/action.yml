@@ -1,0 +1,7 @@
+name: Start app stack
+description: Builds and starts the app with a real database, without the observability containers
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: docker compose up -d --build --wait web

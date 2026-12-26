@@ -1,0 +1,41 @@
+name: Rollback
+run-name: Roll back ${{ inputs.environment }}
+on:
+  workflow_dispatch:
+    inputs:
+      environment: { type: choice, options: [staging, prod], required: true, description: Environment to roll back }
+      revision: { type: string, default: 'HEAD~1', description: 'Commit on the env branch to return to (default: previous release)' }
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    concurrency: { group: 'deploy-${{ inputs.environment }}', cancel-in-progress: false }
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 'env/${{ inputs.environment }}', fetch-depth: 0, path: env }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: src, persist-credentials: false }
+      - name: Restore the earlier manifests as a new commit
+        id: restore
+        working-directory: env
+        env: { REVISION: '${{ inputs.revision }}', ACTOR: '${{ github.actor }}' }
+        run: |
+          target=$(git rev-parse --verify "$REVISION^{commit}")
+          git merge-base --is-ancestor "$target" HEAD
+          git restore --source "$target" --staged --worktree .
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git commit -m "Roll back to $target" -m "Requested-by: $ACTOR"
+          git push
+          echo "commit=$(cat SOURCE_COMMIT)" >> "$GITHUB_OUTPUT"
+      - working-directory: src
+        env:
+          BASE_URL: ${{ inputs.environment == 'prod' && vars.PROD_URL || vars.STAGING_URL }}
+          EXPECTED_COMMIT: ${{ steps.restore.outputs.commit }}
+        run: scripts/wait-for-version.sh

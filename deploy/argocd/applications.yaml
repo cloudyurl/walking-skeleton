@@ -1,0 +1,36 @@
+# Argo CD keeps the cluster equal to Git and undoes manual changes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: platform, namespace: argocd }
+spec:
+  project: default
+  source: { repoURL: https://github.com/cloudyurl/walking-skeleton.git, targetRevision: main, path: deploy/platform }
+  destination: { server: https://kubernetes.default.svc, namespace: observability }
+  syncPolicy: { automated: { prune: true, selfHeal: true }, retry: { limit: 5 } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: staging, namespace: argocd }
+spec:
+  project: default
+  source: { repoURL: https://github.com/cloudyurl/walking-skeleton.git, targetRevision: env/staging, path: . }
+  destination: { server: https://kubernetes.default.svc, namespace: staging }
+  syncPolicy: { automated: { prune: true, selfHeal: true }, retry: { limit: 5 } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: prod, namespace: argocd }
+spec:
+  project: default
+  source: { repoURL: https://github.com/cloudyurl/walking-skeleton.git, targetRevision: env/prod, path: . }
+  destination: { server: https://kubernetes.default.svc, namespace: prod }
+  syncPolicy: { automated: { prune: true, selfHeal: true }, retry: { limit: 5 } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: policies, namespace: argocd }
+spec:
+  project: default
+  source: { repoURL: https://github.com/cloudyurl/walking-skeleton.git, targetRevision: main, path: deploy/policies }
+  destination: { server: https://kubernetes.default.svc, namespace: kyverno }
+  syncPolicy: { automated: { prune: true, selfHeal: true }, retry: { limit: 5 } }

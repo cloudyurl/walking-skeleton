@@ -1,0 +1,71 @@
+name: Release
+on:
+  push: { branches: [main] }
+
+permissions:
+  contents: read
+
+# Never cancel a release half way; the next one waits.
+concurrency: { group: release, cancel-in-progress: false }
+
+jobs:
+  verify:
+    permissions: { contents: read, pull-requests: read }
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: verify
+    runs-on: ubuntu-24.04-arm # Same CPU architecture as the Oracle VM.
+    timeout-minutes: 20
+    permissions: { contents: read, packages: write, id-token: write, attestations: write }
+    strategy:
+      matrix: { app: [api, web] }
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ github.token }}' }
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/${{ matrix.app }}
+          push: true
+          provenance: false # Signed provenance is attached below instead.
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          build-args: |
+            APP_VERSION=1.0.${{ github.run_number }}
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,scope=${{ matrix.app }},mode=max
+      - name: Block known serious vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { image-ref: '${{ env.IMAGE }}@${{ steps.push.outputs.digest }}', severity: 'HIGH,CRITICAL', ignore-unfixed: true, exit-code: '1', trivyignores: .trivyignore }
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with: { image: '${{ env.IMAGE }}@${{ steps.push.outputs.digest }}', format: spdx-json, output-file: sbom.json, artifact-name: 'sbom-${{ matrix.app }}.json' }
+      - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with: { subject-name: '${{ env.IMAGE }}', subject-digest: '${{ steps.push.outputs.digest }}', sbom-path: sbom.json, push-to-registry: true }
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-name: '${{ env.IMAGE }}', subject-digest: '${{ steps.push.outputs.digest }}', push-to-registry: true }
+      # Signed last: the cluster only runs signed images, so a signature means every gate passed.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - env: { DIGEST: '${{ steps.push.outputs.digest }}' }
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+
+  staging:
+    needs: build
+    if: vars.STAGING_URL != ''
+    permissions: { contents: write, packages: read, actions: read, pull-requests: read }
+    uses: ./.github/workflows/deploy.yml
+    with: { environment: staging, url: '${{ vars.STAGING_URL }}', full-tests: true }
+
+  prod:
+    needs: staging
+    permissions: { contents: write, packages: read, actions: read, pull-requests: read }
+    uses: ./.github/workflows/deploy.yml
+    with: { environment: prod, url: '${{ vars.PROD_URL }}', full-tests: false }

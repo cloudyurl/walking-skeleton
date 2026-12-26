@@ -1,0 +1,6 @@
+#cloud-config
+package_update: true
+packages: [python3-venv, jq, unattended-upgrades]
+write_files:
+  - { path: /opt/skeleton/bootstrap.sh, permissions: "0700", encoding: b64, content: "${bootstrap}" }
+runcmd: [/opt/skeleton/bootstrap.sh]
