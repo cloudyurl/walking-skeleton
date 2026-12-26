@@ -1,7 +1,6 @@
 name: Cluster
 on:
-  pull_request:
-    paths: ['deploy/**', 'scripts/**', '.github/workflows/cluster.yml']
+  workflow_call: # CI runs this when a PR touches the deployment, and ci-ok requires it.
   workflow_dispatch:
 
 permissions:
