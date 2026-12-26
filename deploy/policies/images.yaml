@@ -1,4 +1,7 @@
-# Our images run only if the Release workflow on main signed them.
+# Our images run only if the build workflow on main signed them.
+# Both names are trusted while Release is renamed to Build and Publish. The old
+# one stays for as long as an image signed by it may be needed for a rollback.
+# Each name needs its own attestor: Kyverno allows one identity per attestor.
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata: { name: signed-by-release-workflow }
@@ -18,9 +21,16 @@ spec:
             - issuer: https://token.actions.githubusercontent.com
               subject: https://github.com/cloudyurl/walking-skeleton/.github/workflows/release.yml@refs/heads/main
         ctlog: { url: https://rekor.sigstore.dev }
+    - name: buildAndPublish
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/cloudyurl/walking-skeleton/.github/workflows/build-and-publish.yml@refs/heads/main
+        ctlog: { url: https://rekor.sigstore.dev }
   validations:
-    - expression: images.containers.map(image, verifyImageSignatures(image, [attestors.release])).all(count, count > 0)
-      message: This image was not signed by the Release workflow on main.
+    - expression: images.containers.map(image, verifyImageSignatures(image, [attestors.release, attestors.buildAndPublish])).all(count, count > 0)
+      message: This image was not signed by the build workflow on main.
 ---
 # Closes the gap above: app namespaces cannot run images from anywhere else.
 apiVersion: policies.kyverno.io/v1
