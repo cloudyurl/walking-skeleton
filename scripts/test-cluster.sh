@@ -44,8 +44,8 @@ expect_denied 'Only walking-skeleton images' docker.io/library/nginx:latest
 echo "== Policy: the signed release is accepted"
 retry 6 accepted "$web"
 echo "== Policy: an image signed by any other workflow is refused"
-sed 's|workflows/release.yml|workflows/other.yml|' deploy/policies/images.yaml | kubectl apply -f - >/dev/null
-retry 12 expect_denied 'not signed by the Release workflow' "$web"
+sed -E 's#workflows/(release|build-and-publish).yml#workflows/other.yml#' deploy/policies/images.yaml | kubectl apply -f - >/dev/null
+retry 12 expect_denied 'not signed by the build workflow' "$web"
 kubectl apply -k deploy/policies >/dev/null
 retry 12 accepted "$web"
 
